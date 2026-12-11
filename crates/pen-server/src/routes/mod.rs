@@ -19,7 +19,7 @@ pub mod updates;
 pub mod users;
 pub mod workspaces;
 
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::Router;
 use tower_http::compression::CompressionLayer;
 use tower_http::cors::{AllowCredentials, AllowOrigin, CorsLayer};

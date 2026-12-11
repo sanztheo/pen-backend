@@ -111,10 +111,7 @@ async fn collaboration_loop(state: AppState, socket: WebSocket, page_id: Uuid) {
         let d = doc.read().await;
         let empty = {
             let t = d.transact();
-            t.encode_state_as_update(&yrs::StateVector::default())
-                .encode_v1()
-                .len()
-                <= 2
+            state_as_update(&t, &yrs::StateVector::default()).len() <= 2
         };
         if empty {
             drop(d);
@@ -163,9 +160,7 @@ async fn collaboration_loop(state: AppState, socket: WebSocket, page_id: Uuid) {
     {
         let d = doc.read().await;
         let t = d.transact();
-        let snapshot = t.encode_state_as_update(&yrs::StateVector::default());
-        let data = snapshot.encode_v1();
-        drop(t);
+        let data = state_as_update(&t, &yrs::StateVector::default());
         if let Err(e) = pen_core::db::yjs::save_document(&state.db().main, page_id, &data).await {
             tracing::error!(error = %e, %page_id, "[WS] snapshot persistence failed");
         }
@@ -198,8 +193,7 @@ async fn handle_yjs_message(
                         let reply = {
                             let d = doc.read().await;
                             let t = d.transact();
-                            let diff = t.encode_diff(&sv);
-                            encode_sync_step2(&diff.encode_v1())
+                            encode_sync_step2(&diff_as_update(&t, &sv))
                         };
                         let _ = tx.send(reply);
                     }
@@ -211,8 +205,7 @@ async fn handle_yjs_message(
                                 let mut d = doc.write().await;
                                 let mut t = d.transact_mut();
                                 t.apply_update(update);
-                                let encoded = t.encode_state_as_update(&yrs::StateVector::default());
-                                let data = encoded.encode_v1();
+                                let data = state_as_update(&t, &yrs::StateVector::default());
                                 drop(t);
                                 // Persist incrementally (cheap append).
                                 let _ = pen_core::db::yjs::append_update(&state.db().main, page_id, &data).await;
@@ -343,6 +336,20 @@ pub async fn emit_progress(state: &AppState, process_id: &str, payload: &serde_j
     if let Some(tx) = state.inner.ws.progress.read().await.get(process_id) {
         let _ = tx.send(payload.to_string());
     }
+}
+
+
+/// yrs 0.17 writes encodings through an explicit Encoder — wrap both helpers.
+fn state_as_update(t: &impl yrs::ReadTxn, sv: &yrs::StateVector) -> Vec<u8> {
+    let mut enc = yrs::updates::encoder::EncoderV1::new();
+    t.encode_state_as_update(sv, &mut enc);
+    enc.to_vec()
+}
+
+fn diff_as_update(t: &impl yrs::ReadTxn, sv: &yrs::StateVector) -> Vec<u8> {
+    let mut enc = yrs::updates::encoder::EncoderV1::new();
+    t.encode_diff(sv, &mut enc);
+    enc.to_vec()
 }
 
 // ── lib0 varint wire helpers (y-protocols) ─────────────────────────────────
