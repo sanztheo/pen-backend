@@ -10,15 +10,26 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, Result};
+use base64::Engine;
 use jsonwebtoken::jwk::JwkSet;
 use jsonwebtoken::{decode, decode_header, Algorithm, DecodingKey, Validation};
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tokio::sync::RwLock;
 
 use crate::models::AuthUser;
 
 const JWKS_CACHE_TTL: Duration = Duration::from_secs(60 * 60);
 const ALLOWED_ISSUER_SUFFIXES: [&str; 2] = [".clerk.accounts.dev", ".clerk.com"];
+
+/// Decode JWT claims WITHOUT signature verification (to read `iss`/`kid`
+/// before picking the right JWKS). The real verification follows.
+fn decode_claims_unverified<T: DeserializeOwned>(token: &str) -> Result<T> {
+    let mut parts = token.split('.');
+    let _header = parts.next().ok_or_else(|| anyhow!("malformed jwt"))?;
+    let payload = parts.next().ok_or_else(|| anyhow!("malformed jwt"))?;
+    let decoded = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(payload)?;
+    Ok(serde_json::from_slice(&decoded)?)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct SessionClaims {
@@ -62,8 +73,7 @@ impl ClerkAuth {
     pub async fn verify_token(&self, token: &str) -> Result<AuthUser> {
         let header = decode_header(token)?;
         let kid = header.kid.ok_or_else(|| anyhow!("token missing kid"))?;
-        let claims_partial: SessionClaims =
-            jsonwebtoken::dangerous::insecure_decode(token)?.claims;
+        let claims_partial: SessionClaims = decode_claims_unverified(token)?;
 
         let issuer = claims_partial.iss.clone();
         if issuer.is_empty() {

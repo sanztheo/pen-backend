@@ -131,8 +131,9 @@ pub async fn save_content_with_snapshot(
     .fetch_one(&mut *tx)
     .await?;
     sqlx::query(
-        "INSERT INTO page_edit_snapshots (id, page_id, content, created_at) VALUES (gen_random_uuid(), $1, $2, now())",
+        "INSERT INTO page_edit_snapshots (id, page_id, content, created_at) VALUES ($1, $2, $3, now())",
     )
+    .bind(uuid::Uuid::new_v4().to_string())
     .bind(id)
     .bind(content)
     .execute(&mut *tx)

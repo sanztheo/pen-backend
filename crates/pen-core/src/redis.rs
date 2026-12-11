@@ -80,7 +80,7 @@ impl RedisStore {
 
     pub async fn expire(&self, key: &str, ttl_seconds: u64) -> Result<()> {
         let mut conn = self.manager.clone();
-        conn.expire(key, ttl_seconds as i64).await?;
+        let _: bool = conn.expire(key, ttl_seconds as i64).await?;
         Ok(())
     }
 

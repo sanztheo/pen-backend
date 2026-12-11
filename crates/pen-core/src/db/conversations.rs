@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use crate::models::{AIConversation, AIMessage};
 
-const CONV_COLUMNS: &str = "id, user_id, workspace_id, title, status, active_stream_id, is_active, message_count, last_message_at, metadata, agent_id, agent_type, created_at, updated_at";
-const MSG_COLUMNS: &str = "id, conversation_id, role, content, mentions, files, wikipedia_sources, mode, page_id, page_title, is_page_deleted, page_creation_data, thinking, tool_calls, used_fallback, credits_used, created_at";
+const CONV_COLUMNS: &str = "id, user_id, workspace_id, title, status::text AS status, active_stream_id, is_active, message_count, last_message_at, metadata, agent_id, agent_type, created_at, updated_at";
+const MSG_COLUMNS: &str = "id, conversation_id, role::text AS role, content, mentions, files, wikipedia_sources, mode, page_id, page_title, is_page_deleted, page_creation_data, thinking, tool_calls, used_fallback, credits_used, created_at";
 
 pub async fn create(
     pool: &PgPool,
@@ -98,7 +98,7 @@ pub async fn add_message(
         r#"
         INSERT INTO ai_messages (id, conversation_id, role, content, mentions, mode, page_id, page_title,
                                  page_creation_data, thinking, tool_calls, used_fallback, credits_used, created_at)
-        VALUES (gen_random_uuid(), $1, $2, $3, COALESCE($4, '[]'), $5, $6, $7, $8, $9, COALESCE($10, '[]'), $11, $12, now())
+        VALUES (gen_random_uuid(), $1, $2::text::"AIMessageRole", $3, COALESCE($4, '[]'), $5, $6, $7, $8, $9, COALESCE($10, '[]'), $11, $12, now())
         RETURNING {MSG_COLUMNS}
         "#
     ))

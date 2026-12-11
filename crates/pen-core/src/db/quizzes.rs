@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::models::{Quiz, QuizResult, QuizSequence, QuizTemplate, UserQuizPreferences};
 
-const QUIZ_COLUMNS: &str = "id, user_id, template_id, title, school_level, questions, user_answers, is_completed, time_spent, started_at, completed_at, ai_generated_title, preset, sequence_id, sequence_order, status, target_grade, time_limit, difficulty, question_types, subject, has_documents, source_documents, created_at, updated_at";
+const QUIZ_COLUMNS: &str = "id, user_id, template_id, title, school_level::text AS school_level, questions, user_answers, is_completed, time_spent, started_at, completed_at, ai_generated_title, preset::text AS preset, sequence_id, sequence_order, status, target_grade, time_limit, difficulty, question_types, subject, has_documents, source_documents, created_at, updated_at";
 
 #[allow(clippy::too_many_arguments)]
 pub async fn create_quiz(
@@ -26,7 +26,7 @@ pub async fn create_quiz(
         INSERT INTO quizzes (id, user_id, title, school_level, questions, preset,
                              question_types, target_grade, time_limit, difficulty, status,
                              created_at, updated_at)
-        VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, 'ready', now(), now())
+        VALUES (gen_random_uuid(), $1, $2, $3::text::"SchoolLevel", $4, $5::text::"QuizPreset", $6, $7, $8, $9, 'ready', now(), now())
         RETURNING {QUIZ_COLUMNS}
         "#
     ))
@@ -168,7 +168,7 @@ pub async fn get_result(pool: &PgPool, quiz_id: Uuid) -> Result<Option<QuizResul
     Ok(result)
 }
 
-const SEQ_COLUMNS: &str = "id, user_id, preset, is_completed, current_subject_index, total_subjects, subjects, subject_results, global_score, global_max_score, workspace_ids, metadata, created_at, updated_at";
+const SEQ_COLUMNS: &str = "id, user_id, preset::text AS preset, is_completed, current_subject_index, total_subjects, subjects, subject_results, global_score, global_max_score, workspace_ids, metadata, created_at, updated_at";
 
 pub async fn create_sequence(
     pool: &PgPool,
@@ -183,7 +183,7 @@ pub async fn create_sequence(
         r#"
         INSERT INTO quiz_sequences (id, user_id, preset, total_subjects, subjects, subject_results,
                                     workspace_ids, metadata, created_at, updated_at)
-        VALUES ($1, $2, $3, $4, $5, '{{}}', $6, $7, now(), now())
+        VALUES ($1, $2, $3::text::"QuizPreset", $4, $5, '{{}}', $6, $7, now(), now())
         RETURNING {SEQ_COLUMNS}
         "#
     ))
@@ -250,7 +250,8 @@ pub async fn update_sequence_progress(
 
 pub async fn get_preferences(pool: &PgPool, user_id: &str) -> Result<Option<UserQuizPreferences>> {
     let prefs = sqlx::query_as::<_, UserQuizPreferences>(
-        r#"SELECT id, user_id, school_level, question_types, default_question_count, target_grade,
+        r#"SELECT id, user_id, school_level::text AS school_level, question_types::text[] AS question_types,
+                  default_question_count, target_grade,
                   preferred_workspace, created_at, updated_at
            FROM user_quiz_preferences WHERE user_id = $1"#,
     )
@@ -271,12 +272,14 @@ pub async fn upsert_preferences(
     let prefs = sqlx::query_as::<_, UserQuizPreferences>(
         r#"
         INSERT INTO user_quiz_preferences (id, user_id, school_level, question_types, default_question_count, target_grade, created_at, updated_at)
-        VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, now(), now())
+        VALUES (gen_random_uuid(), $1, $2::text::"SchoolLevel", $3::text[]::"QuestionType"[], $4, $5, now(), now())
         ON CONFLICT (user_id) DO UPDATE SET
-            school_level = EXCLUDED.school_level, question_types = EXCLUDED.question_types,
+            school_level = EXCLUDED.school_level,
+            question_types = EXCLUDED.question_types,
             default_question_count = EXCLUDED.default_question_count, target_grade = EXCLUDED.target_grade,
             updated_at = now()
-        RETURNING id, user_id, school_level, question_types, default_question_count, target_grade,
+        RETURNING id, user_id, school_level::text AS school_level, question_types::text[] AS question_types,
+                  default_question_count, target_grade,
                   preferred_workspace, created_at, updated_at
         "#,
     )
@@ -290,7 +293,7 @@ pub async fn upsert_preferences(
     Ok(prefs)
 }
 
-const TEMPLATE_COLUMNS: &str = "id, user_id, title, description, school_level, question_count, question_types, workspace_ids, parameters, is_public, created_at, updated_at";
+const TEMPLATE_COLUMNS: &str = "id, user_id, title, description, school_level::text AS school_level, question_count, question_types::text[] AS question_types, workspace_ids, parameters, is_public, created_at, updated_at";
 
 pub async fn list_templates(pool: &PgPool, user_id: &str) -> Result<Vec<QuizTemplate>> {
     let list = sqlx::query_as::<_, QuizTemplate>(&format!(
@@ -317,7 +320,7 @@ pub async fn create_template(
         r#"
         INSERT INTO quiz_templates (id, user_id, title, description, school_level, question_count,
                                     question_types, workspace_ids, parameters, is_public, created_at, updated_at)
-        VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, false, now(), now())
+        VALUES (gen_random_uuid(), $1, $2, $3, $4::text::"SchoolLevel", $5, $6::text[]::"QuestionType"[], $7, $8, false, now(), now())
         RETURNING {TEMPLATE_COLUMNS}
         "#
     ))

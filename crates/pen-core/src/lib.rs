@@ -10,8 +10,11 @@
 //!
 //! Added in later phases: `auth`, `credits`, `billing`, `ai`, `jobs`.
 
+pub mod ai;
 pub mod auth;
+pub mod billing;
 pub mod config;
+pub mod credits;
 pub mod db;
 pub mod error;
 pub mod models;

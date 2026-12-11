@@ -5,13 +5,18 @@ use sqlx::PgPool;
 
 use crate::models::{User, UserLimits};
 
+/// Column list shared by every user read (enum → text casts for sqlx decoding,
+/// nullable `settings` normalised to `'{}'`).
+const USER_COLUMNS: &str = r#"id, email, first_name, last_name, avatar_url, is_active, is_admin,
+    autocompletion_enabled, onboarding_completed,
+    COALESCE(settings, '{}'::jsonb) AS settings,
+    beta_status::text AS beta_status,
+    created_at, updated_at, last_login_at"#;
+
 pub async fn get_user(pool: &PgPool, user_id: &str) -> Result<Option<User>> {
-    let user = sqlx::query_as::<_, User>(
-        r#"SELECT id, email, first_name, last_name, avatar_url, is_active, is_admin,
-                  autocompletion_enabled, onboarding_completed, settings, beta_status,
-                  created_at, updated_at, last_login_at
-           FROM users WHERE id = $1"#,
-    )
+    let user = sqlx::query_as::<_, User>(&format!(
+        "SELECT {USER_COLUMNS} FROM users WHERE id = $1"
+    ))
     .bind(user_id)
     .fetch_optional(pool)
     .await?;
@@ -19,12 +24,9 @@ pub async fn get_user(pool: &PgPool, user_id: &str) -> Result<Option<User>> {
 }
 
 pub async fn get_user_by_email(pool: &PgPool, email: &str) -> Result<Option<User>> {
-    let user = sqlx::query_as::<_, User>(
-        r#"SELECT id, email, first_name, last_name, avatar_url, is_active, is_admin,
-                  autocompletion_enabled, onboarding_completed, settings, beta_status,
-                  created_at, updated_at, last_login_at
-           FROM users WHERE email = $1"#,
-    )
+    let user = sqlx::query_as::<_, User>(&format!(
+        "SELECT {USER_COLUMNS} FROM users WHERE email = $1"
+    ))
     .bind(email)
     .fetch_optional(pool)
     .await?;
@@ -41,7 +43,7 @@ pub async fn sync_user(
     last_name: &str,
     avatar_url: Option<&str>,
 ) -> Result<User> {
-    let user = sqlx::query_as::<_, User>(
+    let user = sqlx::query_as::<_, User>(&format!(
         r#"
         INSERT INTO users (id, email, first_name, last_name, avatar_url, created_at, updated_at, last_login_at)
         VALUES ($1, $2, $3, $4, $5, now(), now(), now())
@@ -52,11 +54,9 @@ pub async fn sync_user(
             avatar_url = COALESCE(EXCLUDED.avatar_url, users.avatar_url),
             last_login_at = now(),
             updated_at = now()
-        RETURNING id, email, first_name, last_name, avatar_url, is_active, is_admin,
-                  autocompletion_enabled, onboarding_completed, settings, beta_status,
-                  created_at, updated_at, last_login_at
-        "#,
-    )
+        RETURNING {USER_COLUMNS}
+        "#
+    ))
     .bind(id)
     .bind(email)
     .bind(first_name)
@@ -75,7 +75,7 @@ pub async fn update_profile(
     avatar_url: Option<&str>,
     settings: Option<&serde_json::Value>,
 ) -> Result<User> {
-    let user = sqlx::query_as::<_, User>(
+    let user = sqlx::query_as::<_, User>(&format!(
         r#"
         UPDATE users SET
             first_name = COALESCE($2, first_name),
@@ -84,11 +84,9 @@ pub async fn update_profile(
             settings = COALESCE($5, settings),
             updated_at = now()
         WHERE id = $1
-        RETURNING id, email, first_name, last_name, avatar_url, is_active, is_admin,
-                  autocompletion_enabled, onboarding_completed, settings, beta_status,
-                  created_at, updated_at, last_login_at
-        "#,
-    )
+        RETURNING {USER_COLUMNS}
+        "#
+    ))
     .bind(user_id)
     .bind(first_name)
     .bind(last_name)
@@ -118,12 +116,9 @@ pub async fn set_onboarding_completed(pool: &PgPool, user_id: &str, completed: b
 }
 
 pub async fn toggle_user_status(pool: &PgPool, user_id: &str, is_active: bool) -> Result<User> {
-    let user = sqlx::query_as::<_, User>(
-        r#"UPDATE users SET is_active = $2, updated_at = now() WHERE id = $1
-           RETURNING id, email, first_name, last_name, avatar_url, is_active, is_admin,
-                     autocompletion_enabled, onboarding_completed, settings, beta_status,
-                     created_at, updated_at, last_login_at"#,
-    )
+    let user = sqlx::query_as::<_, User>(&format!(
+        "UPDATE users SET is_active = $2, updated_at = now() WHERE id = $1 RETURNING {USER_COLUMNS}"
+    ))
     .bind(user_id)
     .bind(is_active)
     .fetch_one(pool)

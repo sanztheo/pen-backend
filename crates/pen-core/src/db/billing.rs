@@ -5,7 +5,7 @@ use sqlx::PgPool;
 
 use crate::models::{UserSubscription, WebhookEvent};
 
-const SUB_COLUMNS: &str = "id, user_id, plan, status, clerk_subscription_id, paddle_customer_id, paddle_subscription_id, current_period_start, current_period_end, cancel_at_period_end, canceled_at, trial_start, trial_end, metadata, created_at, updated_at";
+const SUB_COLUMNS: &str = "id, user_id, plan::text AS plan, status::text AS status, clerk_subscription_id, paddle_customer_id, paddle_subscription_id, current_period_start, current_period_end, cancel_at_period_end, canceled_at, trial_start, trial_end, metadata, created_at, updated_at";
 
 /// Register an event id as processed. Returns `false` when the event was
 /// already recorded (genuine Paddle retries must not double-process).
@@ -73,9 +73,9 @@ pub async fn upsert_subscription(
             current_period_start, current_period_end, cancel_at_period_end,
             trial_start, trial_end, metadata, created_at, updated_at
         )
-        VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, COALESCE($8, false), $9, $10, '{{}}', now(), now())
+        VALUES (gen_random_uuid(), $1, $2::text::"SubscriptionPlan", $3::text::"SubscriptionStatus", $4, $5, $6, $7, COALESCE($8, false), $9, $10, '{{}}', now(), now())
         ON CONFLICT (user_id) DO UPDATE SET
-            plan = EXCLUDED.plan,
+            plan = EXCLUDED.plan::text::"SubscriptionPlan",
             status = EXCLUDED.status,
             paddle_customer_id = COALESCE(EXCLUDED.paddle_customer_id, user_subscriptions.paddle_customer_id),
             paddle_subscription_id = COALESCE(EXCLUDED.paddle_subscription_id, user_subscriptions.paddle_subscription_id),
@@ -105,7 +105,7 @@ pub async fn upsert_subscription(
 
 pub async fn set_status(pool: &PgPool, user_id: &str, status: &str) -> Result<UserSubscription> {
     let sub = sqlx::query_as::<_, UserSubscription>(&format!(
-        "UPDATE user_subscriptions SET status = $2, updated_at = now() WHERE user_id = $1 RETURNING {SUB_COLUMNS}"
+        r#"UPDATE user_subscriptions SET status = $2::text::"SubscriptionStatus", updated_at = now() WHERE user_id = $1 RETURNING {SUB_COLUMNS}"#
     ))
     .bind(user_id)
     .bind(status)
