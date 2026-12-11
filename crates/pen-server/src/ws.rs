@@ -116,8 +116,10 @@ async fn collaboration_loop(state: AppState, socket: WebSocket, page_id: Uuid) {
         if empty {
             drop(d);
             if let Ok(Some(data)) = pen_core::db::yjs::load_document(&state.db().main, page_id).await {
+                // yrs::Update is !Send — acquire the lock before decoding so no
+                // yrs value ever crosses an await point.
+                let mut d = doc.write().await;
                 if let Ok(update) = yrs::Update::decode_v1(&data) {
-                    let mut d = doc.write().await;
                     let mut t = d.transact_mut();
                     t.apply_update(update);
                 }
@@ -187,13 +189,11 @@ async fn handle_yjs_message(
                     0 => {
                         // step1: client state vector → reply step2 (diff)
                         let Some(sv_bytes) = reader.read_var_bytes() else { break };
-                        let sv = match yrs::StateVector::decode_v1(&sv_bytes) {
-                            Ok(sv) => sv,
-                            Err(_) => yrs::StateVector::default(),
-                        };
                         let reply = {
                             let d = doc.read().await;
                             let t = d.transact();
+                            let sv = yrs::StateVector::decode_v1(&sv_bytes)
+                                .unwrap_or_else(|_| yrs::StateVector::default());
                             encode_sync_step2(&diff_as_update(&t, &sv))
                         };
                         let _ = tx.send(reply);
@@ -201,15 +201,18 @@ async fn handle_yjs_message(
                     1 | 2 => {
                         // step2/update: apply client update
                         let Some(update_bytes) = reader.read_var_bytes() else { break };
-                        if let Ok(update) = yrs::Update::decode_v1(&update_bytes) {
-                            let data = {
-                                let mut d = doc.write().await;
+                        // yrs::Update is !Send — decode INSIDE the lock scope.
+                        let data = {
+                            let mut d = doc.write().await;
+                            if let Ok(update) = yrs::Update::decode_v1(&update_bytes) {
                                 let mut t = d.transact_mut();
                                 t.apply_update(update);
-                                state_as_update(&t, &yrs::StateVector::default())
-                            };
-                            // Persist incrementally (cheap append).
-                            let _ = pen_core::db::yjs::append_update(&state.db().main, page_id, &data).await;
+                            }
+                            let t = d.transact();
+                            state_as_update(&t, &yrs::StateVector::default())
+                        };
+                        // Persist incrementally (cheap append).
+                        let _ = pen_core::db::yjs::append_update(&state.db().main, page_id, &data).await;
                             // Broadcast the raw update to other clients (they
                             // dedupe via their own doc state).
                             let _ = tx.send(encode_sync_update(&update_bytes));
