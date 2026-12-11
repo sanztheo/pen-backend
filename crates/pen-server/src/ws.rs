@@ -213,10 +213,9 @@ async fn handle_yjs_message(
                         };
                         // Persist incrementally (cheap append).
                         let _ = pen_core::db::yjs::append_update(&state.db().main, page_id, &data).await;
-                            // Broadcast the raw update to other clients (they
-                            // dedupe via their own doc state).
-                            let _ = tx.send(encode_sync_update(&update_bytes));
-                        }
+                        // Broadcast the raw update to other clients (they
+                        // dedupe via their own doc state).
+                        let _ = tx.send(encode_sync_update(&update_bytes));
                     }
                     _ => break,
                 }
