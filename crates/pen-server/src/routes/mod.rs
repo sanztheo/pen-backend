@@ -290,11 +290,15 @@ fn build_cors(client_urls: &[String]) -> CorsLayer {
 }
 
 /// Compression EXCLUDING SSE streams (`text/event-stream`), parity with the
-/// former `compression({ filter })` setup.
+/// former `compression({ filter })` setup. tower-http's predicate inspects the
+/// response only.
 fn compression_layer() -> CompressionLayer<impl tower_http::compression::Predicate> {
     CompressionLayer::new().compress_when(
-        |_req: &axum::http::request::Parts, res: &axum::http::response::Parts| {
-            !res.headers
+        |_status: axum::http::StatusCode,
+         _version: axum::http::Version,
+         headers: &axum::http::HeaderMap,
+         _ext: &axum::http::Extensions| {
+            !headers
                 .get(axum::http::header::CONTENT_TYPE)
                 .and_then(|v| v.to_str().ok())
                 .map(|v| v.contains("text/event-stream"))

@@ -15,7 +15,7 @@ use serde::Deserialize;
 use tokio::sync::{mpsc, RwLock};
 use uuid::Uuid;
 use yrs::updates::decoder::Decode;
-use yrs::updates::encoder::Encode;
+use yrs::updates::encoder::{Encode, Encoder};
 use yrs::{ReadTxn, Transact};
 
 use crate::middleware::ws_connection_allowed;
@@ -156,14 +156,15 @@ async fn collaboration_loop(state: AppState, socket: WebSocket, page_id: Uuid) {
         handle_yjs_message(&state, &doc, page_id, &bytes, &tx).await;
     }
 
-    // Flush the document snapshot to Postgres on disconnect.
-    {
+    // Flush the document snapshot to Postgres on disconnect. The yrs
+    // transaction is not Send — never hold it across an await.
+    let data = {
         let d = doc.read().await;
         let t = d.transact();
-        let data = state_as_update(&t, &yrs::StateVector::default());
-        if let Err(e) = pen_core::db::yjs::save_document(&state.db().main, page_id, &data).await {
-            tracing::error!(error = %e, %page_id, "[WS] snapshot persistence failed");
-        }
+        state_as_update(&t, &yrs::StateVector::default())
+    };
+    if let Err(e) = pen_core::db::yjs::save_document(&state.db().main, page_id, &data).await {
+        tracing::error!(error = %e, %page_id, "[WS] snapshot persistence failed");
     }
     sender.abort();
     tracing::info!(%page_id, "[WS] collaboration disconnect");
