@@ -14,6 +14,9 @@ use futures::{SinkExt, StreamExt};
 use serde::Deserialize;
 use tokio::sync::{mpsc, RwLock};
 use uuid::Uuid;
+use yrs::updates::decoder::Decode;
+use yrs::updates::encoder::Encode;
+use yrs::Transact;
 
 use crate::middleware::ws_connection_allowed;
 use crate::state::AppState;
@@ -126,7 +129,7 @@ async fn collaboration_loop(state: AppState, socket: WebSocket, page_id: Uuid) {
     }
 
     let (mut ws_tx, mut ws_rx) = socket.split();
-    let (tx, mut rx) = mpsc::unbounded_channel::<String>();
+    let (tx, mut rx) = mpsc::unbounded_channel::<Vec<u8>>();
 
     // Outbound task.
     let sender = tokio::spawn(async move {
@@ -176,7 +179,7 @@ async fn handle_yjs_message(
     doc: &Arc<RwLock<yrs::Doc>>,
     page_id: Uuid,
     bytes: &[u8],
-    tx: &mpsc::UnboundedSender<String>,
+    tx: &mpsc::UnboundedSender<Vec<u8>>,
 ) {
     let mut reader = VarReader::new(bytes);
     while let Some(msg_type) = reader.read_varint() {

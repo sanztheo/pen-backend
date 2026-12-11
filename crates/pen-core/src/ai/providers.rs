@@ -42,6 +42,7 @@ pub enum SseStyle {
     Google,
 }
 
+#[derive(Clone)]
 pub struct ProviderRegistry {
     pub keys: AiKeys,
 }
