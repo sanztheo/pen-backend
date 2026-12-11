@@ -16,7 +16,7 @@ use tokio::sync::{mpsc, RwLock};
 use uuid::Uuid;
 use yrs::updates::decoder::Decode;
 use yrs::updates::encoder::Encode;
-use yrs::Transact;
+use yrs::{ReadTxn, Transact};
 
 use crate::middleware::ws_connection_allowed;
 use crate::state::AppState;

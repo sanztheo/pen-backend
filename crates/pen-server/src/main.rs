@@ -71,6 +71,8 @@ async fn main() -> anyhow::Result<()> {
             axum::Json(serde_json::json!({ "error": "Route non trouvée", "code": "NOT_FOUND" })),
         )
     });
+    // Router state applied once, after all merges (axum typing constraint).
+    let app = app.with_state(state.clone());
 
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
     tracing::info!("[BOOT] listening on 0.0.0.0:{port}");

@@ -28,7 +28,7 @@ use tower_http::limit::RequestBodyLimitLayer;
 use crate::middleware::{authenticate, optional_auth, rate_limit, RateLimitConfig};
 use crate::state::AppState;
 
-pub fn router(state: AppState) -> Router {
+pub fn router(state: AppState) -> Router<AppState> {
     let cfg = state.config();
 
     // ── Rate limit scopes (parity with rateLimiting.ts) ────────────────────
@@ -253,7 +253,6 @@ pub fn router(state: AppState) -> Router {
         .layer(RequestBodyLimitLayer::new(10 * 1024 * 1024))
         .layer(compression_layer())
         .layer(cors)
-        .with_state(state)
 }
 
 fn build_cors(client_urls: &[String]) -> CorsLayer {
@@ -295,7 +294,7 @@ fn build_cors(client_urls: &[String]) -> CorsLayer {
 fn compression_layer() -> CompressionLayer {
     CompressionLayer::new().compress_when(
         |_req: &axum::http::request::Parts, res: &axum::http::response::Parts| {
-            !res.headers()
+            !res.headers
                 .get(axum::http::header::CONTENT_TYPE)
                 .and_then(|v| v.to_str().ok())
                 .map(|v| v.contains("text/event-stream"))

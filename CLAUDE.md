@@ -1,142 +1,72 @@
-# CLAUDE.md - Backend
+# CLAUDE.md
 
-Instructions specifiques pour pen-backend. Documentation complete dans `/docs/`.
+This file provides guidance to AI coding agents when working with code in this repository.
 
----
+> **Project status (open source from May 2026):** Pennote was built as a SaaS but never reached product-market fit (we shipped to ~50 users, no traction). Rather than letting the code rot privately, we open-sourced it. Use it, fork it, learn from it, host your own. Issues and PRs are welcome — see [`CONTRIBUTING.md`](CONTRIBUTING.md). Maintenance is best-effort.
 
-## Regles Strictes Backend
+> **🦀 Rust rewrite (December 2026).** The service is a Cargo workspace (axum + sqlx + Redis). The former Node.js/TypeScript implementation is preserved at commit `84dbbe22` on `main`; migration status per module is in [`docs/PORTING_STATUS.md`](docs/PORTING_STATUS.md).
 
-| Interdit | Faire a la place |
-|----------|------------------|
-| `process.env.X \|\| "default"` | `if (!process.env.X) throw new Error(...)` |
-| `any` dans TypeScript | Types stricts ou `unknown` |
-| `console.log()` | `console.log("[PREFIX]:", data)` |
-| Fichier > 300 lignes | Separer en `types.ts`, `utils.ts` |
-| `db:push --force-reset` en PROD | `db:migrate deploy` uniquement |
-| Prompts AI en francais/markdown | Prompts XML en anglais |
-
----
-
-## Commandes Essentielles
+## Commands
 
 ```bash
-# Developpement
-npm run dev              # Demarrer avec tsx watch
-npm run build            # Prisma generate + tsc
-npx tsc --noEmit         # Validation TypeScript (apres chaque modif)
-
-# Base de donnees (2 schemas Prisma)
-npm run db:generate      # Generer clients Prisma
-npm run db:push          # Push schema (dev seulement)
-npm run db:migrate       # Migrations (prod safe)
-npm run db:studio        # Ouvrir Prisma Studio
-
-# Tests
-npm run test:load:light  # Load test leger
-npm run test:scalability # Tests scalabilite
+cargo run -p pen-server       # API + WebSocket server (default port 3001)
+cargo run -p pen-worker       # dedicated background worker (jobs, crons)
+cargo check --workspace       # fast type-check
+cargo test --workspace        # unit tests
+cargo clippy --workspace      # lints (CI-enforced, warnings denied in CI)
+cargo build --release         # production build
 ```
 
----
-
-## Dual Prisma Schema
+Schemas:
 
 ```bash
-# Schema principal (users, workspaces, pages, quizzes)
-prisma generate
-
-# Schema embeddings avec pgvector pour RAG
-prisma generate --schema=prisma/schema-embeddings.prisma
+psql "$DATABASE_URL" -f migrations/0001_init.sql
+psql "$DATABASE_URL" -f migrations/0002_extra_indexes.sql
+psql "$EMBEDDING_DATABASE_URL" -f deploy/embeddings-schema.sql   # pgvector
 ```
 
-Le client embeddings est dans `node_modules/.prisma/client-embeddings`.
+Migrations are also embedded in the binaries (`sqlx::migrate!`) and applied
+automatically at boot outside production.
 
----
+## Tech stack
 
-## Patterns Obligatoires
+- Rust 2021 (1.83+), axum 0.8, tower-http (CORS, compression, request limits)
+- PostgreSQL via sqlx 0.8 — **dual pools**: main schema + embeddings schema (pgvector)
+- Redis (`redis` crate) — cache, sliding-window rate limiting, job queues (BullMQ replacement)
+- `yrs` 0.17 — Yjs CRDT collaboration over WebSocket (y-protocols wire format in `pen-server/src/ws.rs`)
+- Auth: Clerk session JWTs verified against the instance JWKS (cached 1 h)
+- Billing: Paddle (HMAC webhook verification + REST checkout/portal)
+- AI: reqwest SSE streaming — Anthropic Messages, OpenAI-compatible, Google generateContent; AI SDK UI-message-stream frames
 
-### SSE Streaming (Agent)
-```typescript
-result.pipeUIMessageStreamToResponse(res, { sendReasoning: true, onFinish });
-result.consumeStream();  // TOUJOURS appeler apres pipe!
-```
+## Project context
 
-### Middleware Auth + Authz
-```typescript
-router.post("/chat", authenticateToken, requireAICredits({ cost: 1 }), handler);
-```
+- **TypeScript reference implementation** — commit `84dbbe22` on `main`. Use it as the behavioral source of truth when a behavior is unclear; the Rust code keeps the same HTTP/WebSocket API and Postgres schema.
+- **Strict environment configuration** — required env vars are validated at boot (`pen_core::config::Config::from_env`); the process must **fail fast** when something is missing. Never add silent defaults for mandatory config. Optional providers may default to `None` and disable themselves.
+- **Production safety rule** — `REPLICA_COUNT > 1` refuses to boot: the Yjs document map and several caches are in-memory and single-replica only.
+- **Billing is all-or-nothing** — every Paddle-related env var is mandatory at boot.
 
-### Tools avec Closure Context
-```typescript
-export function createTools(ctx: { userId: string; workspaceId: string }) {
-  return { myTool: tool({ execute: async () => { /* ctx accessible */ } }) };
-}
-```
+## Project rules (apply to all contributions)
 
-Tout cache de tool result doit utiliser `toolCacheKey()` depuis
-`services/agent/tools/helpers/cacheKey.ts` — voir PRE-MORTEM #11. Une cle
-qui n'inclut pas `userId` ET `workspaceId` ouvre une fuite cross-tenant.
+These rules apply to the Rust code too:
 
-### Webhook Raw Body
-```typescript
-// AVANT express.json() pour signature HMAC
-app.post("/webhooks/paddle", express.raw({ type: "application/json" }), handler);
-```
+1. **Fail fast on configuration** — never mask a missing env var with a default value (see Strict environment configuration).
+2. **Avoid `unsafe` and unbounded `unwrap()` in server paths** — propagate errors (`anyhow`/`ApiError`), reserve `unwrap()` for truly infallible cases with a comment.
+3. **Typed handlers, no stringly-typed JSON** — request/response bodies use serde structs; no `serde_json::Value` where a typed model exists.
+4. **AI prompts must use XML format** — with an English schema.
+5. **Every log line uses a domain prefix** — `[BOOT]`, `[AUTH]`, `[AI]`, `[WS]`, `[JOBS]`, `[BILLING]`, etc. Use `tracing` with structured fields.
+6. **Keep files focused** — aim for files under ~300 lines; split modules when they grow.
+7. **Database access lives in `pen-core::db`** — route handlers call repository functions, they don't inline complex SQL.
+8. **API parity** — unless asked otherwise, keep the former Express paths, response shapes and error codes.
 
----
+## Deployment
 
-## Documentation
+- Docker image build: `Dockerfile` (multi-stage, `rust:1.83` builder).
+- Railway: `railway.json` (Dockerfile builder, healthcheck `/health`, 1 replica).
+- Environment variables: see `README.md` and `.env.example`.
 
-**Lire la doc AVANT de coder une feature.**
+## Git and GitHub workflow
 
-| Document | Contenu |
-|----------|---------|
-| [docs/backend/api-reference.md](../docs/backend/api-reference.md) | Reference API (25+ endpoints) |
-| [docs/backend/job-queue-bullmq.md](../docs/backend/job-queue-bullmq.md) | Jobs BullMQ |
-| [docs/backend/ai-providers.md](../docs/backend/ai-providers.md) | Multi-provider AI |
-| [docs/backend/error-handling.md](../docs/backend/error-handling.md) | Gestion erreurs, logging |
-| [docs/backend/caching-redis.md](../docs/backend/caching-redis.md) | Cache Redis |
-| [docs/backend/realtime-websocket.md](../docs/backend/realtime-websocket.md) | WebSocket + Yjs |
-| [docs/features/quiz-intelligence.md](../docs/features/quiz-intelligence.md) | Pipeline intelligence quiz |
-| [docs/security/security.md](../docs/security/security.md) | Audit securite |
-| **[docs/admin/index.md](../docs/admin/index.md)** | Dashboard admin (architecture, API, roadmap) |
-| **[docs/guides/infisical.md](../docs/guides/infisical.md)** | Gestion secrets Infisical |
-
----
-
-## Variables d'Environnement
-
-Secrets geres via **Infisical** (`/Backend` avec `--env=dev` ou `--env=prod`).
-
-```bash
-# Lancer avec injection des secrets
-infisical run --env=dev --path=/Backend -- npm run dev
-```
-
-**Obligatoires:**
-```
-DATABASE_URL, EMBEDDING_DATABASE_URL, REDIS_URL
-OPENAI_API_KEY, CLERK_SECRET_KEY, CLIENT_URL
-```
-
-**Optionnelles:**
-```
-GEMINI_API_KEY, DEEPSEEK_API_KEY, TAVILY_API_KEY
-PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, PADDLE_ENVIRONMENT
-```
-
-**Deploiement single-replica:** `REPLICA_COUNT` doit valoir `1` (defaut). Le boot
-throw si `REPLICA_COUNT > 1` car `pageEditMutex`/Yjs LRU/cache sont in-memory —
-migrer vers Redis distributed lock avant tout scaling horizontal (PRE-MORTEM #17).
-
-Voir [docs/guides/infisical.md](../docs/guides/infisical.md) pour installation et commandes.
-
----
-
-## Checklist Rapide
-
-- [ ] `npx tsc --noEmit` passe
-- [ ] Pas de fallback sur env vars
-- [ ] SSE: `consumeStream()` appele
-- [ ] Auth middleware avant handlers sensibles
-- [ ] Logs avec prefix `[SERVICE_NAME]`
-- [ ] Fichiers < 300 lignes
+- Before writing code, check `git status` to confirm the working tree is clean.
+- Once you have finished making changes, commit them and push to the remote repository.
+- After committing and pushing, open a pull request with `gh` unless the user asked you not to.
+- After opening a pull request, add a comment to the pull request with `gh` summarizing the changes that were made.
