@@ -33,10 +33,16 @@ impl RedisStore {
         let payload = serde_json::to_string(value)?;
         match ttl_seconds {
             Some(ttl) => {
-                conn.set_ex(key, payload, ttl).await?;
+                let _: () = redis::cmd("SET")
+                    .arg(key)
+                    .arg(payload)
+                    .arg("EX")
+                    .arg(ttl)
+                    .query_async(&mut conn)
+                    .await?;
             }
             None => {
-                conn.set(key, payload).await?;
+                let _: () = conn.set(key, payload).await?;
             }
         }
         Ok(())
@@ -109,12 +115,11 @@ impl RedisStore {
         run_at_unix: i64,
     ) -> Result<()> {
         let mut conn = self.manager.clone();
-        let _: i64 = conn
-            .zadd(
-                format!("queue:{queue}:delayed"),
-                payload.to_string(),
-                run_at_unix,
-            )
+        let _: () = redis::cmd("ZADD")
+            .arg(format!("queue:{queue}:delayed"))
+            .arg(run_at_unix)
+            .arg(payload.to_string())
+            .query_async(&mut conn)
             .await?;
         Ok(())
     }
