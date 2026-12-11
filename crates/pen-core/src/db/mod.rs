@@ -10,6 +10,7 @@ pub mod agents;
 pub mod billing;
 pub mod conversations;
 pub mod credits;
+pub mod misc;
 pub mod pages;
 pub mod projects;
 pub mod quizzes;

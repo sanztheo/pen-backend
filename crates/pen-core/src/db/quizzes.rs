@@ -109,6 +109,17 @@ pub async fn delete_quiz(pool: &PgPool, id: Uuid) -> Result<()> {
     Ok(())
 }
 
+/// Bump the custom-quizzes usage counter (plan quota enforcement).
+pub async fn increment_custom_quizzes(pool: &PgPool, user_id: &str) -> Result<()> {
+    sqlx::query(
+        "UPDATE user_limits SET custom_quizzes_used = custom_quizzes_used + 1 WHERE user_id = $1",
+    )
+    .bind(user_id)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn upsert_result(
     pool: &PgPool,

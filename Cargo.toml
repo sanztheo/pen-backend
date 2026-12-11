@@ -50,8 +50,8 @@ base64 = "0.22"
 hex = "0.4"
 rand = "0.8"
 
-yrs = "0.23"
-y-sync = "0.22"
+yrs = "0.17"
+y-sync = "0.4"
 
 [profile.release]
 lto = "thin"

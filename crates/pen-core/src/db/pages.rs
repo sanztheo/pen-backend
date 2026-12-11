@@ -253,6 +253,27 @@ pub async fn purge_subtree(
     Ok(audit)
 }
 
+/// Full-text-ish search over titles/slugs (ILIKE).
+pub async fn search(
+    pool: &PgPool,
+    workspace_id: Option<Uuid>,
+    pattern: &str,
+) -> Result<Vec<Page>> {
+    let rows = sqlx::query_as::<_, Page>(&format!(
+        r#"SELECT {PAGE_COLUMNS} FROM pages
+           WHERE ($1::uuid IS NULL OR workspace_id = $1)
+             AND is_archived = false
+             AND (title ILIKE $2 OR slug ILIKE $2)
+           ORDER BY updated_at DESC
+           LIMIT 50"#
+    ))
+    .bind(workspace_id)
+    .bind(pattern)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
 /// Purge every page archived more than 30 days ago in a workspace.
 pub async fn purge_expired_trash(
     pool: &PgPool,
