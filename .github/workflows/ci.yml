@@ -1,112 +1,45 @@
-name: CI Backend
+name: CI
 
 on:
   push:
-    branches: [main, sandbox]
   pull_request:
-    branches: [main, sandbox]
+  workflow_dispatch:
 
-concurrency:
-  group: ci-backend-${{ github.ref }}
-  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: ""
 
 jobs:
-  quality-gate:
-    name: "Quality Gate"
+  rust:
+    name: Rust build & test
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
         with:
-          node-version: 22
-          cache: npm
+          components: clippy, rustfmt
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
 
-      - name: Generate Prisma clients
-        run: npx prisma generate && npx prisma generate --schema=prisma/schema-embeddings.prisma
+      - name: Check workspace
+        run: cargo check --workspace --all-targets
 
-      - name: Validate Prisma schemas
-        run: |
-          npx prisma validate
-          npx prisma validate --schema=prisma/schema-embeddings.prisma
-        env:
-          DATABASE_URL: postgresql://test:test@localhost:5432/test
-          EMBEDDING_DATABASE_URL: postgresql://test:test@localhost:5432/test_embeddings
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets
 
-      - name: Lint (errors only)
-        run: npm run lint:errors
+      - name: Tests
+        run: cargo test --workspace
 
-      - name: Type check
-        run: npx tsc --noEmit
+      - name: Build binaries
+        run: cargo build --workspace
 
-      - name: Format check
-        run: npm run format:check
-
-  build:
-    name: "Build"
-    needs: quality-gate
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Upload Cargo.lock
+        uses: actions/upload-artifact@v4
         with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Generate Prisma clients
-        run: npx prisma generate && npx prisma generate --schema=prisma/schema-embeddings.prisma
-
-      - name: Build
-        run: npm run build
-
-  unit-tests:
-    name: "Unit Tests"
-    needs: quality-gate
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Generate Prisma clients
-        run: npx prisma generate && npx prisma generate --schema=prisma/schema-embeddings.prisma
-
-      - name: Run tests
-        run: npm test -- --ci --forceExit
-        env:
-          CI: true
-          NODE_ENV: test
-
-  ci-status:
-    name: "CI Status"
-    if: always()
-    needs: [quality-gate, build, unit-tests]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Evaluate pipeline result
-        env:
-          QUALITY_GATE: ${{ needs.quality-gate.result }}
-          BUILD: ${{ needs.build.result }}
-          TESTS: ${{ needs.unit-tests.result }}
-        run: |
-          echo "Quality Gate: $QUALITY_GATE"
-          echo "Build: $BUILD"
-          echo "Unit Tests: $TESTS"
-
-          if [[ "$QUALITY_GATE" == "failure" ]] || \
-             [[ "$BUILD" == "failure" ]] || \
-             [[ "$TESTS" == "failure" ]]; then
-            echo "CI Pipeline FAILED"
-            exit 1
-          fi
-          echo "CI Pipeline PASSED"
+          name: cargo-lock
+          path: Cargo.lock
+          if-no-files-found: ignore

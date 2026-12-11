@@ -1,0 +1,16 @@
+[package]
+name = "pen-worker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "pen-worker"
+path = "src/main.rs"
+
+[dependencies]
+pen-core = { workspace = true }
+anyhow = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
