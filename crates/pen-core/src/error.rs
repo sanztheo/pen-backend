@@ -226,3 +226,9 @@ impl From<serde_json::Error> for ApiError {
         Self::bad_request("INVALID_JSON", e.to_string())
     }
 }
+
+impl From<anyhow::Error> for ApiError {
+    fn from(err: anyhow::Error) -> Self {
+        ApiError::internal(err)
+    }
+}
