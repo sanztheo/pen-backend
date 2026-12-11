@@ -291,7 +291,7 @@ fn build_cors(client_urls: &[String]) -> CorsLayer {
 
 /// Compression EXCLUDING SSE streams (`text/event-stream`), parity with the
 /// former `compression({ filter })` setup.
-fn compression_layer() -> CompressionLayer {
+fn compression_layer() -> CompressionLayer<impl tower_http::compression::Predicate> {
     CompressionLayer::new().compress_when(
         |_req: &axum::http::request::Parts, res: &axum::http::response::Parts| {
             !res.headers

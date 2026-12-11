@@ -201,15 +201,14 @@ async fn handle_yjs_message(
                         // step2/update: apply client update
                         let Some(update_bytes) = reader.read_var_bytes() else { break };
                         if let Ok(update) = yrs::Update::decode_v1(&update_bytes) {
-                            {
+                            let data = {
                                 let mut d = doc.write().await;
                                 let mut t = d.transact_mut();
                                 t.apply_update(update);
-                                let data = state_as_update(&t, &yrs::StateVector::default());
-                                drop(t);
-                                // Persist incrementally (cheap append).
-                                let _ = pen_core::db::yjs::append_update(&state.db().main, page_id, &data).await;
-                            }
+                                state_as_update(&t, &yrs::StateVector::default())
+                            };
+                            // Persist incrementally (cheap append).
+                            let _ = pen_core::db::yjs::append_update(&state.db().main, page_id, &data).await;
                             // Broadcast the raw update to other clients (they
                             // dedupe via their own doc state).
                             let _ = tx.send(encode_sync_update(&update_bytes));
