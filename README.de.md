@@ -1,3 +1,5 @@
+> **⚠️ Hinweis (Dezember 2026):** Dieses Dokument beschreibt den alten Node.js/TypeScript-Stack. Das Backend wurde in Rust (axum + sqlx) neu geschrieben. Siehe [englische README](README.md) und [Portierungsstatus](docs/PORTING_STATUS.md) für den aktuellen Stack.
+
 # pen-backend
 
 > Pennote-API — Node.js + Prisma + Vercel AI SDK. Multi-Provider-AI-Streaming, Yjs-Kollaboration, Paddle-Abrechnung, RAG mit pgvector.

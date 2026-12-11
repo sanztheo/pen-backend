@@ -1,3 +1,5 @@
+> **⚠️ 更新のお知らせ（2026年12月）：** このドキュメントは旧 Node.js/TypeScript 構成を説明しています。バックエンドは Rust（axum + sqlx）で書き直されました。現行構成は[英語の README](README.md) と[移植状況](docs/PORTING_STATUS.md) をご覧ください。
+
 # pen-backend
 
 > Pennote API — Node.js + Prisma + Vercel AI SDK。マルチプロバイダーの AI ストリーミング、Yjs コラボレーション、Paddle 課金、pgvector による RAG。

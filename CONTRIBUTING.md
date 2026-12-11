@@ -30,59 +30,55 @@ We may decline PRs that:
 ```bash
 git clone https://github.com/sanztheo/pen-backend.git
 cd pen-backend
-npm install
 
 cp .env.example .env
 # Fill in: DATABASE_URL, EMBEDDING_DATABASE_URL (with pgvector), REDIS_URL,
 # CLERK_SECRET_KEY, OPENAI_API_KEY, ENCRYPTION_KEY (32-char hex)
 
-npx prisma generate
-npx prisma generate --schema=prisma/schema-embeddings.prisma
-npm run db:migrate
+# Apply the schemas
+psql "$DATABASE_URL" -f migrations/0001_init.sql
+psql "$DATABASE_URL" -f migrations/0002_extra_indexes.sql
+psql "$EMBEDDING_DATABASE_URL" -f deploy/embeddings-schema.sql
 
-npm run dev:local   # without Infisical
-# OR
-npm run dev         # with Infisical (requires `infisical login`)
+cargo run -p pen-server   # API + WebSocket server
+cargo run -p pen-worker   # optional dedicated job worker
 ```
 
 The backend listens on port `3001`. You will need a Postgres instance with the `pgvector` extension installed for the embeddings database.
 
 ## Coding standards
 
-- **TypeScript strict.** No `any` unless justified by comment. No `// @ts-ignore` without explanation.
-- **Named exports** preferred over default exports.
-- **No `console.log`** — use the project logger.
+- **Rust 2021, no `unsafe`.** Avoid `unwrap()`/`expect()` in server paths — propagate errors (`anyhow`/`ApiError`).
+- **Typed handlers** — serde structs for request/response bodies, no `serde_json::Value` where a typed model exists.
+- **No `println!`** — use `tracing` with a domain prefix (`[BOOT]`, `[AUTH]`, `[AI]`, …).
 - **Constants** named (no magic numbers/strings).
 - **Functions** under 30 lines. Single responsibility.
 - **Comments** explain WHY, not HOW.
-- **No silent catches** — every `try/catch` logs and returns or rethrows.
+- **No silent error swallowing** — every ignored error logs at the right level.
 
 ### Backend-specific rules
 
-- **Dual Prisma:** when working with embeddings, import `Prisma` from the SAME package as the client (`prismaEmbeddings` → `lib/prismaEmbeddings.ts`, never `@prisma/client`). Mismatched imports cause `Prisma.raw()` to be silently serialized as JSONB.
-- **Auth:** all routes must use `authenticateToken` middleware. No exceptions for "internal" routes — there is no perimeter.
-- **Validation:** validate user input with Zod (or `ValidationUtils`) before processing.
-- **External calls:** wrap all calls to LLM, Paddle, Clerk, Mem0 with `AbortSignal.timeout()` — no unbounded waits.
-- **Pagination:** never `findMany()` without `take` + `skip`. Unbounded queries kill at scale.
+- **Dual Postgres:** main schema and embeddings schema (pgvector) use separate pools (`Db`). Never mix them.
+- **Auth:** all routes go through the `authenticate` middleware (or `optional_auth` where explicitly public). No exceptions for "internal" routes — there is no perimeter.
+- **Validation:** validate user input with serde types and explicit checks before processing.
+- **External calls:** every HTTP call to LLM, Paddle, Clerk, Resend uses `reqwest` with a timeout — no unbounded waits.
+- **Pagination:** never `SELECT … LIMIT ALL`. Unbounded queries kill at scale.
 - **Indexes:** every `WHERE` on a user-facing query must hit an index.
-- **Rate limiting:** every public endpoint gets a rate limiter with a unique prefix.
-- **Logging:** include `userId`, `action`, `resourceId`, `correlationId` in every log line for create/update/delete and auth failures.
+- **Rate limiting:** every public endpoint gets a rate-limit scope with a unique prefix.
+- **Logging:** include `user_id`, `action`, `resource_id` fields on every log line for create/update/delete and auth failures.
 
 Run before committing:
 
 ```bash
-npm run lint
-npx tsc --noEmit
-npm test
+cargo fmt --check
+cargo clippy --workspace
+cargo test --workspace
 ```
 
 ## Testing
 
 ```bash
-npm test                       # Jest
-npm run test:coverage
-npm run test:load:medium       # load testing (tsx scripts)
-npm run benchmark:quiz:small
+cargo test --workspace
 ```
 
 Add or update tests for any behavior change. Bug fixes should ship with a regression test.

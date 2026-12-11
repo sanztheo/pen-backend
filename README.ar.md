@@ -1,3 +1,5 @@
+> **⚠️ ملاحظة تحديث (ديسمبر 2026):** تصف هذه الوثيقة التقنيات القديمة (Node.js/TypeScript). أُعيدت كتابة الخلفية بلغة Rust (axum + sqlx). راجع [README بالإنجليزية](README.md) و[حالة النقل](docs/PORTING_STATUS.md) للتقنيات الحالية.
+
 # pen-backend
 
 > Pennote API — Node.js + Prisma + Vercel AI SDK. بث AI متعدد المزودين، تعاون Yjs، فوترة Paddle، RAG مع pgvector.

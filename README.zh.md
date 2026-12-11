@@ -1,3 +1,5 @@
+> **⚠️ 更新说明（2026年12月）：** 本文档描述的是旧的 Node.js/TypeScript 技术栈。后端已用 Rust（axum + sqlx）重写。请参阅[英文 README](README.md) 和[移植状态](docs/PORTING_STATUS.md) 了解当前技术栈。
+
 # pen-backend
 
 > Pennote API — Node.js + Prisma + Vercel AI SDK。多供应商 AI 流式传输、Yjs 协作、Paddle 计费、基于 pgvector 的 RAG。

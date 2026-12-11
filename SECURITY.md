@@ -39,7 +39,7 @@ In scope:
 - Sensitive data exposure
 - Server-side request forgery (SSRF)
 - Insecure deserialization
-- Known CVEs in dependencies (please run `npm audit` first)
+- Known CVEs in dependencies (please run `cargo audit` first)
 
 Out of scope:
 - Issues in third-party services we depend on (Clerk, Paddle, Anthropic, Mem0, Vercel, Railway, Infisical) — report directly to those vendors

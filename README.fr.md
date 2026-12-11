@@ -1,3 +1,5 @@
+> **⚠️ Note de mise à jour (décembre 2026) :** ce document décrit l'ancienne pile Node.js/TypeScript. Le backend a été réécrit en Rust (axum + sqlx). Consultez le [README en anglais](README.md) et le [statut de portage](docs/PORTING_STATUS.md) pour la pile actuelle.
+
 # pen-backend
 
 > API Pennote — Node.js + Prisma + Vercel AI SDK. Streaming AI multi-fournisseurs, collaboration Yjs, facturation Paddle, RAG avec pgvector.

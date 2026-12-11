@@ -1,14 +1,10 @@
-# Dependencies
-node_modules/
-
 # Environment files
 .env
 .env.*
 !.env.example
 
-# Build artifacts
-dist/
-build/
+# Rust build artifacts
+target/
 
 # Logs
 *.log
@@ -17,9 +13,8 @@ debug-logs/
 
 # Test coverage
 coverage/
-.nyc_output/
 
-# Prisma generated
+# Prisma (kept as the porting reference schema)
 prisma/generated/
 .prisma/
 
@@ -33,10 +28,6 @@ prisma/generated/
 .DS_Store
 Thumbs.db
 
-# Internal AI workflow (never push to OSS)
-claudedocs/
-docs/claude/
-tasks/
-
-# Local scripts (debug-only, not for OSS)
-scripts/debug/
+# Python (CI helper scripts)
+__pycache__/
+*.pyc
