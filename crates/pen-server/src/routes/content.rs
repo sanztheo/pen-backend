@@ -2,7 +2,7 @@
 //! project/page CRUD (port of `src/routes/content.ts`).
 
 use axum::extract::{Path, State};
-use axum::extension::Extension;
+use axum::extract::Extension;
 use axum::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};

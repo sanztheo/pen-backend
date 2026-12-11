@@ -2,7 +2,7 @@
 //! multi-provider failover, credits enforcement and conversation persistence.
 
 use axum::extract::State;
-use axum::extension::Extension;
+use axum::extract::Extension;
 use axum::response::sse::{Event, Sse};
 use axum::Json;
 use futures::stream::Stream;

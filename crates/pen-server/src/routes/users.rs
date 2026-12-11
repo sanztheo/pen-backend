@@ -1,7 +1,7 @@
 //! User routes (`/api/user/*`, `/api/auth/profile`).
 
 use axum::extract::State;
-use axum::extension::Extension;
+use axum::extract::Extension;
 use axum::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};

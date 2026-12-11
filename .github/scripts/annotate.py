@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Convert cargo JSON diagnostics into GitHub Actions error annotations.
 
-The API channel (check-run annotations) is how errors surface to tooling;
-logs themselves are not downloadable in every environment.
+Deduplicates by (error-code, location) so one run surfaces as many DISTINCT
+root causes as possible. Logs are not downloadable in every environment —
+annotations are the error channel.
 """
 import json
 import sys
@@ -15,8 +16,16 @@ def emit(kind: str, text: str, limit: int = 30000) -> None:
     print(f"::{kind}::{text}")
 
 
+def key_of(rendered: str) -> str:
+    # First two lines carry the error code and the location.
+    lines = rendered.strip().splitlines()[:2]
+    return "\n".join(lines)
+
+
 def main() -> int:
     json_path, err_path, status = sys.argv[1], sys.argv[2], int(sys.argv[3])
+    seen: dict = {}
+    order: list = []
     count = 0
     try:
         with open(json_path, "r", errors="replace") as fh:
@@ -31,11 +40,16 @@ def main() -> int:
                 if m.get("level") != "error":
                     continue
                 rendered = m.get("rendered") or m.get("message", "")
-                if count < 40:
-                    emit("error", rendered)
                 count += 1
+                k = key_of(rendered)
+                if k not in seen:
+                    seen[k] = rendered
+                    order.append(k)
     except FileNotFoundError:
         pass
+
+    for k in order[:40]:
+        emit("error", seen[k])
 
     if count == 0 and status != 0:
         # Non-rustc failure (manifest, network…): surface stderr tail.
@@ -46,7 +60,7 @@ def main() -> int:
         except FileNotFoundError:
             emit("error", f"command failed with status {status}")
 
-    emit("notice", f"cargo diagnostics: {count} error(s), exit={status}")
+    emit("notice", f"cargo diagnostics: {count} error(s), {len(seen)} unique, exit={status}")
     return status
 
 

@@ -1,7 +1,7 @@
 //! Quiz routes (`/api/quiz/*`) — generation, history, results, sequences.
 
 use axum::extract::{Path, State};
-use axum::extension::Extension;
+use axum::extract::Extension;
 use axum::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};

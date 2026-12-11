@@ -1,7 +1,7 @@
 //! Billing routes (`/api/billing/*`). Paddle checkout/portal via REST API.
 
 use axum::extract::State;
-use axum::extension::Extension;
+use axum::extract::Extension;
 use axum::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};

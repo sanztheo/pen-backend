@@ -188,7 +188,7 @@ pub async fn rate_limit(State(rl): State<RateLimitConfig>, req: Request, next: N
         tracing::warn!(scope = rl.scope, %ip, count, "[RATE-LIMIT] blocked");
         return Err(ApiError::rate_limited(
             "RATE_LIMITED",
-            format!("Trop de requêtes ({rl.scope}). Réessayez dans quelques instants."),
+            format!("Trop de requêtes ({}). Réessayez dans quelques instants.", rl.scope),
             Some(rl.window_seconds),
         ));
     }

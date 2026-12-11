@@ -1,7 +1,7 @@
 //! Job result routes (`/api/jobs/:jobId`) — BullMQ replacement via Redis.
 
 use axum::extract::{Path, State};
-use axum::extension::Extension;
+use axum::extract::Extension;
 use axum::Json;
 use serde_json::{json, Value};
 

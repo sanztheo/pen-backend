@@ -1,7 +1,7 @@
 //! AI credits routes (`/api/ai-credits/*`).
 
 use axum::extract::State;
-use axum::extension::Extension;
+use axum::extract::Extension;
 use axum::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};
